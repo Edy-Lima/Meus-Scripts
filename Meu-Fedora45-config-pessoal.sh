@@ -48,6 +48,7 @@ flatpak install -y flathub org.inkscape.Inkscape
 flatpak install -y flathub org.cutwire.Drift
 flatpak install -y flathub org.onlyoffice.desktopeditors
 flatpak install -y flathub com.discordapp.Discord
+flatpak install -y flathub com.obsproject.Studio
 
 clear
 # Instala programas via dnf5
