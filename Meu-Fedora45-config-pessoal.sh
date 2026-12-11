@@ -48,6 +48,7 @@ flatpak install -y flathub org.inkscape.Inkscape
 flatpak install -y flathub org.cutwire.Drift
 flatpak install -y flathub org.onlyoffice.desktopeditors
 flatpak install -y flathub com.discordapp.Discord
+
 clear
 # Instala programas via dnf5
 echo "Instalando programas via DNF 5..."
@@ -70,6 +71,7 @@ sudo dnf5 install -y gedit
 sudo dnf5 install -y gparted
 sudo dnf5 install -y fuse fuse-libs
 sudo dnf5 install -y libva-utils
+sudo dnf5 install -y openssl3-libs
 clear
 echo "Atualização e limpeza geral do sistema..."
 sleep 5
