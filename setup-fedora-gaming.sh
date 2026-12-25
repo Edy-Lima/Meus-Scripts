@@ -1,60 +1,86 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
-# Encerra o script se houver erro crítico
-set -e
+set -Eeuo pipefail
 
-echo "==================================================="
-echo "   Otimização do Fedora para Jogos - Iniciando     "
-echo "==================================================="
-
-# 1. Atualizar o sistema
-echo "[1/6] Atualizando pacotes do sistema..."
-sudo dnf upgrade --refresh -y
-
-# 2. Habilitar repositórios RPM Fusion (Free e Non-Free)
-echo "[2/6] Habilitando repositórios RPM Fusion..."
-sudo dnf install -y \
-  https://rpmfusion.org(rpm -E %fedora).noarch.rpm \
-  https://rpmfusion.org(rpm -E %fedora).noarch.rpm
-
-sudo dnf groupupdate core -y
-
-# 3. Detectar GPU e instalar drivers apropriados
-echo "[3/6] Detectando placa de vídeo e instalando drivers..."
-GPU_INFO=$(lspci | grep -iE 'vga|3d|display')
-
-if echo "$GPU_INFO" | grep -iq "nvidia"; then
-    echo "-> GPU NVIDIA detectada. Instalando drivers proprietários e suporte Vulkan/CUDA..."
-    sudo dnf install -y akmod-nvidia xorg-x11-drv-nvidia-cuda vulkan-loader vulkan-loader.i686
-    echo "NOTA: Aguarde alguns minutos após o término para o módulo do kernel (akmod) compilar antes de reiniciar."
-elif echo "$GPU_INFO" | grep -iq "amd"; then
-    echo "-> GPU AMD detectada. Instalando drivers Mesa Vulkan (32 e 64 bits) e aceleração de vídeo..."
-    sudo dnf install -y mesa-vulkan-drivers mesa-vulkan-drivers.i686 mesa-va-drivers mesa-vdpau-drivers
-elif echo "$GPU_INFO" | grep -iq "intel"; then
-    echo "-> GPU Intel detectada. Instalando drivers Mesa Vulkan e aceleração de mídia..."
-    sudo dnf install -y mesa-vulkan-drivers mesa-vulkan-drivers.i686 intel-media-driver
-else
-    echo "-> GPU não identificada automaticamente. Instalando suporte Vulkan genérico..."
-    sudo dnf install -y vulkan-loader vulkan-loader.i686
+if [[ ${EUID} -eq 0 ]]; then
+    echo "Execute este script como usuario normal; ele usa sudo quando necessario." >&2
+    exit 1
 fi
 
-# 4. Instalar Codecs Multimídia (essenciais para cutscenes em jogos via Proton)
-echo "[4/6] Instalando codecs multimídia..."
-sudo dnf swap -y ffmpeg-free ffmpeg --allowerasing || true
-sudo dnf groupupdate -y multimedia --setopt="install_weak_deps=False" --exclude=PackageKit-gstreamer-plugin
-sudo dnf groupupdate -y sound-and-video
+if ! command -v dnf5 >/dev/null 2>&1 ||
+   ! command -v flatpak >/dev/null 2>&1 ||
+   ! command -v lspci >/dev/null 2>&1; then
+    echo "Este script requer dnf5, flatpak e lspci (pacote pciutils)." >&2
+    exit 1
+fi
 
-# 5. Instalar ferramentas de desempenho e plataformas (Steam, Lutris, GameMode, MangoHud)
-echo "[5/6] Instalando Steam, Lutris, GameMode e MangoHud..."
-sudo dnf install -y steam lutris gamemode mangohud gamescope wine-core
-
-# 6. Configurar Flatpak / Flathub e ProtonUp-Qt
-echo "[6/6] Configurando Flathub e instalando ProtonUp-Qt..."
-flatpak remote-add --if-not-exists flathub https://flathub.org
-flatpak install -y flathub net.davidotek.pupgui2
+confirmar() {
+    local resposta
+    read -r -p "$1 [s/N] " resposta
+    [[ ${resposta,,} == "s" || ${resposta,,} == "sim" ]]
+}
 
 echo "==================================================="
-echo "   Instalação concluída com sucesso!               "
+echo "   Otimizacao do Fedora para Jogos - Iniciando     "
+echo "==================================================="
+
+if ! confirmar "O script atualizara o sistema e instalara drivers/pacotes. Continuar?"; then
+    echo "Operacao cancelada."
+    exit 0
+fi
+
+sudo -v
+
+echo "[1/6] Atualizando pacotes do sistema..."
+sudo dnf5 upgrade --refresh --assumeyes
+
+echo "[2/6] Habilitando repositorios RPM Fusion..."
+fedora_version=$(rpm -E '%{fedora}')
+sudo dnf5 install --assumeyes \
+    "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-${fedora_version}.noarch.rpm" \
+    "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-${fedora_version}.noarch.rpm"
+
+sudo dnf5 group upgrade --assumeyes core
+
+echo "[3/6] Detectando placa de video e instalando drivers..."
+GPU_INFO=$(lspci | grep -iE 'vga|3d|display' || true)
+
+if grep -iq "nvidia" <<<"$GPU_INFO"; then
+    echo "-> GPU NVIDIA detectada. Instalando drivers proprietarios e suporte Vulkan/CUDA..."
+    sudo dnf5 install --assumeyes \
+        akmod-nvidia xorg-x11-drv-nvidia-cuda vulkan-loader vulkan-loader.i686
+    echo "NOTA: O akmod pode levar alguns minutos para compilar. Com Secure Boot ativo, pode ser necessario assinar o modulo."
+elif grep -iq "amd" <<<"$GPU_INFO"; then
+    echo "-> GPU AMD detectada. Instalando drivers Mesa Vulkan..."
+    sudo dnf5 install --assumeyes mesa-vulkan-drivers mesa-vulkan-drivers.i686
+elif grep -iq "intel" <<<"$GPU_INFO"; then
+    echo "-> GPU Intel detectada. Instalando drivers Mesa Vulkan e aceleracao de midia..."
+    sudo dnf5 install --assumeyes \
+        mesa-vulkan-drivers mesa-vulkan-drivers.i686 libva-intel-media-driver
+else
+    echo "-> GPU nao identificada automaticamente. Instalando suporte Vulkan generico..."
+    sudo dnf5 install --assumeyes vulkan-loader vulkan-loader.i686
+fi
+
+echo "[4/6] Instalando codecs multimidia..."
+if rpm -q ffmpeg-free >/dev/null 2>&1; then
+    sudo dnf5 swap --assumeyes --allowerasing ffmpeg-free ffmpeg
+else
+    sudo dnf5 install --assumeyes --allowerasing ffmpeg
+fi
+sudo dnf5 group install --assumeyes \
+    --setopt=install_weak_deps=False \
+    --exclude=PackageKit-gstreamer-plugin multimedia
+
+echo "[5/6] Instalando Steam, Lutris, GameMode e MangoHud..."
+sudo dnf5 install --assumeyes steam lutris gamemode mangohud gamescope wine-core
+
+echo "[6/6] Configurando Flathub e instalando ProtonUp-Qt..."
+flatpak remote-add --if-not-exists flathub \
+    https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --assumeyes flathub net.davidotek.pupgui2
+
+echo "==================================================="
+echo "   Instalacao concluida com sucesso!               "
 echo "   Reinicie o computador para aplicar os drivers.  "
 echo "==================================================="
-
