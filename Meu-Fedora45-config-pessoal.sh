@@ -1,95 +1,177 @@
 #!/usr/bin/env bash
-# filepath: Meu-Fedora45-config-pessoal.sh
-# Este script é destinado a configurar o Fedora 45 de acordo com as preferências pessoais do usuário.
-# Ele remove o snapd (se existir) e instala uma série de programas essenciais e adicionais, além de realizar
-# algumas configurações específicas do sistema.
-# Certifique-se de que você tem permissões de administrador para executar este script.
-# Use-o por sua conta e risco.
+# Este script configura um Fedora 45 de acordo com preferencias pessoais.
+# Use por sua conta e risco.
 
-echo "Iniciando o script para Fedora 45..."
-sleep 5
-clear
-echo Desabilitar Zram e swap.
-sleep 5
+set -Eeuo pipefail
+
+if [[ ${EUID} -eq 0 ]]; then
+    echo "Nao execute este script diretamente como root." >&2
+    exit 1
+fi
+
+if [[ -f /etc/os-release ]]; then
+    # shellcheck disable=SC1091
+    source /etc/os-release
+fi
+
+if [[ ${NAME:-} != "Fedora Linux" ]] || [[ ${VERSION_ID:-} != "45" ]]; then
+    echo "Este script foi feito para Fedora Linux 45." >&2
+    exit 1
+fi
+
+if ! command -v dnf5 >/dev/null || ! command -v flatpak >/dev/null; then
+    echo "DNF 5 e Flatpak sao obrigatorios." >&2
+    exit 1
+fi
+
+confirmar() {
+    local resposta
+    read -r -p "$1 [s/N] " resposta
+    [[ ${resposta,,} == "s" || ${resposta,,} == "sim" ]]
+}
+
+sudo -v
+
+if ! confirmar "Deseja iniciar a configuracao do Fedora 45?"; then
+    echo "Operacao cancelada."
+    exit 0
+fi
+
+echo "Configurando Zram e swap..."
 sudo swapoff -a
-sudo systemctl disable zram-swap.service
-sudo dnf5 remove zram-generator-defaults --assumeyes
-clear
-echo "Zram e swap desabilitados."
-sleep 5
-# Adiciona repositório flathub!
-echo "Adicionando repositório Flathub..."
-sleep 5
-sudo flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-clear
-echo "Repositório Flathub adicionado."
-sleep 5
-clear
-# Configura o GitHub!
-echo "Configurando o GitHub..."
-sleep 5
-git config --global user.name "Seu Nome" 
-git config --global user.email "seu.email@exemplo.com"
-clear
-# Instalar Visual Studio Code!
-echo "Instalando Visual Studio Code..."
-sleep 5
-sudo rpm --import https://packages.microsoft.com/keys/microsoft.asc &&
-echo -e "[code]\nname=Visual Studio Code\nbaseurl=https://packages.microsoft.com/yumrepos/vscode\nenabled=1\nautorefresh=1\ntype=rpm-md\ngpgcheck=1\ngpgkey=https://packages.microsoft.com/keys/microsoft.asc" | sudo tee /etc/yum.repos.d/vscode.repo > /dev/null
-sudo dnf5 install -y code
-clear
-# Instala programas via Flatpak!
-echo "Instalando apps via Flatpak..."
-sleep 5
-flatpak upgrade -y
-flatpak install -y flathub org.gimp.GIMP
-flatpak install -y flathub com.vysp3r.ProtonPlus
-flatpak install -y flathub org.inkscape.Inkscape
-flatpak install -y flathub org.cutwire.Drift
-flatpak install -y flathub org.onlyoffice.desktopeditors
-flatpak install -y flathub com.discordapp.Discord
-flatpak install -y flathub com.obsproject.Studio
+while read -r unidade; do
+    if systemctl list-unit-files --no-legend --no-pager "$unidade" >/dev/null 2>&1 &&
+       systemctl list-unit-files --no-legend --no-pager "$unidade" | grep -F . >/dev/null; then
+        sudo systemctl disable --now "$unidade" || true
+    fi
+done < <(systemctl list-unit-files --no-legend --no-pager '*zram*' | awk '{print $1}')
 
-clear
-# Instala programas via dnf5
-echo "Instalando programas via DNF 5..."
-sleep 5
-sudo dnf update -y
-sudo dnf install -y openssl3-libs
-sudo dnf install -y ShellCheck
-sudo dnf install -y google-chrome-stable
-sudo dnf install -y steam
-sudo dnf install -y shotcut
-sudo dnf install -y glabels
-sudo dnf install -y gnome-tweaks
-sudo dnf install -y gnome-extensions-app
-sudo dnf install -y gnome-shell-extension-dash-to-dock
-sudo dnf install -y gnome-shell-extension-user-themes
-sudo dnf install -y gnome-shell-extension-compact-top-bar
-sudo dnf install -y gnome-shell-extension-blur-my-shell
-sudo dnf install -y gnome-shell-extension-gsconnect
-sudo dnf install -y fastfetch
-sudo dnf install -y curl
-sudo dnf install -y gedit
-sudo dnf install -y gparted
-sudo dnf install -y fuse fuse-libs
-sudo dnf install -y libva-utils
-sudo dnf install -y openssl3-libs
-clear
-echo "Atualização e limpeza geral do sistema..."
-sleep 5
-sudo dnf upgrade -y
-sudo dnf autoremove -y
-sudo dnf clean all
-gsettings set org.gnome.shell.extensions.dash-to-dock click-action 'minimize-or-previews'
-clear
-echo "Configurações concluídas com sucesso!"
-sleep 5
-clear
-echo "Reinicie o sistema para aplicar as mudanças..."
-sleep 5
-clear
-echo "Reiniciando o sistema para aplicar as mudanças..."
-sleep 5
-sudo systemctl reboot
-# Fim do script
+if rpm -q zram-generator-defaults >/dev/null 2>&1; then
+    sudo dnf5 remove --assumeyes zram-generator-defaults
+fi
+
+echo "Configurando Flathub..."
+sudo flatpak remote-add --if-not-exists flathub \
+    https://dl.flathub.org/repo/flathub.flatpakrepo
+
+echo "Configurando Git..."
+git_name=$(git config --global --get user.name || true)
+git_email=$(git config --global --get user.email || true)
+
+read -r -p "Nome para o Git global [${git_name:-}]: " novo_git_name
+read -r -p "Email para o Git global [${git_email:-}]: " novo_git_email
+
+novo_git_name=${novo_git_name:-$git_name}
+novo_git_email=${novo_git_email:-$git_email}
+
+if [[ -n ${novo_git_name} ]]; then
+    git config --global user.name "$novo_git_name"
+fi
+if [[ -n ${novo_git_email} ]]; then
+    git config --global user.email "$novo_git_email"
+fi
+
+if confirmar "Deseja instalar o Visual Studio Code?"; then
+    sudo rpm --import https://packages.microsoft.com/keys/microsoft.asc
+    sudo tee /etc/yum.repos.d/vscode.repo >/dev/null <<'EOF'
+[code]
+name=Visual Studio Code
+baseurl=https://packages.microsoft.com/yumrepos/vscode
+enabled=1
+autorefresh=1
+type=rpm-md
+gpgcheck=1
+gpgkey=https://packages.microsoft.com/keys/microsoft.asc
+EOF
+    sudo dnf5 install --assumeyes code
+fi
+
+if confirmar "Deseja instalar os aplicativos Flatpak selecionados?"; then
+    flatpak upgrade --assumeyes
+
+    flatpak_apps=(
+        org.gimp.GIMP
+        com.vysp3r.ProtonPlus
+        org.inkscape.Inkscape
+        org.cutwire.Drift
+        org.onlyoffice.desktopeditors
+        com.discordapp.Discord
+        com.obsproject.Studio
+    )
+
+    for app in "${flatpak_apps[@]}"; do
+        if flatpak remote-ls flathub --app --columns=application 2>/dev/null |
+           grep -Fx "$app" >/dev/null; then
+            flatpak install --assumeyes flathub "$app"
+        else
+            echo "Aviso: aplicativo Flatpak '$app' nao encontrado no Flathub." >&2
+        fi
+    done
+fi
+
+if confirmar "Deseja configurar RPM Fusion, Chrome e instalar os programas DNF selecionados?"; then
+    fedora_version=$(rpm -E '%{fedora}')
+    sudo dnf5 install --assumeyes \
+        "https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-${fedora_version}.noarch.rpm" \
+        "https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-${fedora_version}.noarch.rpm"
+
+    if [[ ! -f /etc/yum.repos.d/google-chrome.repo ]]; then
+        sudo dnf5 config-manager addrepo \
+            --from-repofile=https://dl.google.com/linux/chrome/rpm/stable/x86_64/google-chrome.repo
+    fi
+
+    dnf_packages=(
+        openssl3-libs
+        ShellCheck
+        google-chrome-stable
+        steam
+        shotcut
+        glabels
+        gnome-tweaks
+        gnome-extensions-app
+        gnome-shell-extension-dash-to-dock
+        gnome-shell-extension-user-themes
+        gnome-shell-extension-blur-my-shell
+        gnome-shell-extension-gsconnect
+        fastfetch
+        curl
+        gedit
+        gparted
+        fuse
+        fuse-libs
+        libva-utils
+    )
+
+    available_packages=()
+    for package in "${dnf_packages[@]}"; do
+        if dnf5 repoquery --available --queryformat='%{name}' "$package" 2>/dev/null |
+           grep -Fx "$package" >/dev/null; then
+            available_packages+=("$package")
+        else
+            echo "Aviso: pacote '$package' nao encontrado nos repositorios ativos." >&2
+        fi
+    done
+
+    if ((${#available_packages[@]})); then
+        sudo dnf5 install --assumeyes "${available_packages[@]}"
+    fi
+fi
+
+echo "Atualizando e limpando o sistema..."
+sudo dnf5 upgrade --assumeyes
+sudo dnf5 autoremove --assumeyes
+sudo dnf5 clean all
+
+if gsettings list-schemas | grep -Fx \
+    org.gnome.shell.extensions.dash-to-dock >/dev/null; then
+    gsettings set org.gnome.shell.extensions.dash-to-dock \
+        click-action 'minimize-or-previews'
+fi
+
+echo "Configuracoes concluidas."
+
+if confirmar "Deseja reiniciar agora?"; then
+    sudo systemctl reboot
+else
+    echo "Reinicie manualmente quando desejar."
+fi
