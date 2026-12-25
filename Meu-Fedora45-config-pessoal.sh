@@ -54,31 +54,33 @@ clear
 # Instala programas via dnf5
 echo "Instalando programas via DNF 5..."
 sleep 5
-sudo dnf5 update -y
-sudo dnf5 install -y google-chrome-stable
-sudo dnf5 install -y steam
-sudo dnf5 install -y shotcut
-sudo dnf5 install -y glabels
-sudo dnf5 install -y gnome-tweaks
-sudo dnf5 install -y gnome-extensions-app
-sudo dnf5 install -y gnome-shell-extension-dash-to-dock
-sudo dnf5 install -y gnome-shell-extension-user-themes
-sudo dnf5 install -y gnome-shell-extension-compact-top-bar
-sudo dnf5 install -y gnome-shell-extension-blur-my-shell
-sudo dnf5 install -y gnome-shell-extension-gsconnect
-sudo dnf5 install -y fastfetch
-sudo dnf5 install -y curl
-sudo dnf5 install -y gedit
-sudo dnf5 install -y gparted
-sudo dnf5 install -y fuse fuse-libs
-sudo dnf5 install -y libva-utils
-sudo dnf5 install -y openssl3-libs
+sudo dnf update -y
+sudo dnf install -y openssl3-libs
+sudo dnf install -y ShellCheck
+sudo dnf install -y google-chrome-stable
+sudo dnf install -y steam
+sudo dnf install -y shotcut
+sudo dnf install -y glabels
+sudo dnf install -y gnome-tweaks
+sudo dnf install -y gnome-extensions-app
+sudo dnf install -y gnome-shell-extension-dash-to-dock
+sudo dnf install -y gnome-shell-extension-user-themes
+sudo dnf install -y gnome-shell-extension-compact-top-bar
+sudo dnf install -y gnome-shell-extension-blur-my-shell
+sudo dnf install -y gnome-shell-extension-gsconnect
+sudo dnf install -y fastfetch
+sudo dnf install -y curl
+sudo dnf install -y gedit
+sudo dnf install -y gparted
+sudo dnf install -y fuse fuse-libs
+sudo dnf install -y libva-utils
+sudo dnf install -y openssl3-libs
 clear
 echo "Atualização e limpeza geral do sistema..."
 sleep 5
-sudo dnf5 upgrade -y
-sudo dnf5 autoremove -y
-sudo dnf5 clean all
+sudo dnf upgrade -y
+sudo dnf autoremove -y
+sudo dnf clean all
 gsettings set org.gnome.shell.extensions.dash-to-dock click-action 'minimize-or-previews'
 clear
 echo "Configurações concluídas com sucesso!"
