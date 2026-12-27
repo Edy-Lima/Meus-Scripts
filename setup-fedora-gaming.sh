@@ -72,13 +72,12 @@ sudo dnf5 group install --assumeyes \
     --setopt=install_weak_deps=False \
     --exclude=PackageKit-gstreamer-plugin multimedia
 
-echo "[5/6] Instalando Steam, Lutris, GameMode e MangoHud..."
-sudo dnf5 install --assumeyes steam lutris gamemode mangohud gamescope wine-core
+echo "[5/6] Instalando Steam e GameMode..."
+sudo dnf5 install --assumeyes steam gamemode
 
-echo "[6/6] Configurando Flathub e instalando ProtonUp-Qt..."
+echo "[6/6] Configurando Flathub..."
 flatpak remote-add --if-not-exists flathub \
     https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak install --assumeyes flathub net.davidotek.pupgui2
 
 echo "==================================================="
 echo "   Instalacao concluida com sucesso!               "
